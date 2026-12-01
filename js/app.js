@@ -26,7 +26,7 @@ const S = {
 };
 const isAdm = () => S.isAdmin && !S.asCurator;
 const cfgAI = () => S.cfg.ai || {};
-const aiOn = () => !!S.sample && (cfgAI().enabled !== false || isAdm());
+const aiOn = () => cfgAI().enabled !== false || isAdm();
 const mentorOn = () => cfgAI().enabled !== false || isAdm();
 
 /* ---------- ICONS ---------- */
@@ -763,10 +763,10 @@ AD.certs = () => {
   <h3 class="mt2">Берілген сертификаттар</h3>${(() => { const L = S.items.filter(i => i.type === "cert"); return L.length ? `<div class="card"><table class="t"><tr><th>Куратор</th><th>Сертификат</th><th>Күні</th><th></th></tr>${L.map(i => `<tr><td>${esc(S.names[i.recipientId] || "Куратор")}</td><td>${esc(i.title)}</td><td>${fmtDate(i.date || i.at)}</td><td style="text-align:right"><button class="iconbtn" data-a="itemDel" data-id="${i.id}">${icon("trash", 16)}</button></td></tr>`).join("")}</table></div>` : `<div class="empty small">Жоқ.</div>`; })()}`;
 };
 AD.ann = () => `<div class="card"><h3>Хабарландыру жариялау</h3>${fld("an-title", "Тақырып")}${fld("an-body", "Мәтін", "", "", "textarea")}<button class="btn pri mt" data-a="addAnn">${icon("bell", 16)}Жариялау</button></div><h3 class="mt2">Хабарландырулар</h3>${itemTable("announce")}`;
-AD.ai = () => { const c = cfgAI(); return `<div class="card"><h3>AI интеграциясы</h3><p class="small muted">AI Ментор, хабарлама генераторы, кейс бағалау және рөлдік ойын Claude арқылы қауіпсіз орындалады — API кілттері бетке енгізілмейді.</p>
+AD.ai = () => { const c = cfgAI(); return `<div class="card"><h3>AI интеграциясы</h3><p class="small muted">AI Ментор, хабарлама генераторы, кейс бағалау және рөлдік ойын Gemini арқылы қауіпсіз орындалады — API кілті Cloudflare Worker ішінде сақталады.</p>
   <label class="lb"><input type="checkbox" id="ai-on" ${c.enabled === false ? "" : "checked"}> Кураторлар үшін AI құралдарын қосу</label>
   ${fld("ai-extra", "AI-ге қосымша нұсқаулар (стиль, ережелер, орталық ерекшеліктері)", c.extra || "", "Мысалы: Хабарламаларда эмодзиді аз қолдан. Жұмыс уақыты 9:00–21:00 екенін ескер.", "textarea")}
-  <button class="btn pri mt" data-a="saveAI">Сақтау</button>${S.sample ? "" : `<p class="small muted mt">Бұл көріністе AI қолжетімсіз.</p>`}</div>`; };
+  <button class="btn pri mt" data-a="saveAI">Сақтау</button>${""}</div>`; };
 AD.settings = () => { const P = S.cfg.platform || {}; return `<div class="card"><h3>Платформа баптаулары</h3>${fld("pl-name", "Платформа атауы", P.name || "JUZ40 CURATOR HUB")}${fld("pl-slogan", "Ұран", P.slogan || "Кураторлық – жай міндет емес, адамға әсер ету өнері")}${fld("pl-phil", "Философия", P.philosophy || "Білім. Құндылық. Байланыс. Нәтиже")}<button class="btn pri mt" data-a="savePlatform">Сақтау</button></div>`; };
 
 async function addItem(type, data, pub = true) {
@@ -787,8 +787,20 @@ function parseQuiz(t) {
 
 /* ---------- AI ---------- */
 async function ai(input, onText, opts = {}) {
-  if (!S.sample) throw { code: "not_granted" };
-  return S.sample(input, { cache: false, onText: onText ? (e => onText(e.text)) : undefined, ...opts });
+  const messages = Array.isArray(input)
+    ? input.map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "") }))
+    : [{ role: "user", content: String(input || "") }];
+  const response = await fetch("https://juz40-ai-mentor.mmaksimgali.workers.dev/", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ messages })
+  });
+  let data;
+  try { data = await response.json(); } catch (_) { throw new Error("Gemini серверінен дұрыс жауап келмеді"); }
+  if (!response.ok) throw new Error(data.error || `Gemini API қатесі (${response.status})`);
+  if (!data.text) throw new Error("Gemini бос жауап қайтарды");
+  if (onText) onText(data.text);
+  return { text: data.text };
 }
 function aiErr(e) {
   if (e && e.code === "rate_limited") toast("Сұраныс тым көп, сәл күтіңіз");
@@ -834,7 +846,9 @@ const A = {
     S.ui.busy.case = true; render(true);
     const prompt = `${SYS()}\n\nСен Case Battle төрешісісің. Куратордың кейс шешімін бағала.\nКейс: ${c.t}\nЖағдай: ${c.s}\nТапсырма: ${c.task}\nКуратордың шешімі: """${t}"""\n\nТек JSON қайтар: {"score": 0-100 бүтін сан, "strengths": [2-3 қысқа пункт қазақша], "improve": [2-3 қысқа пункт қазақша], "tip": "бір сөйлемдік кеңес қазақша"}. Бағалау критерийлері: эмпатия, нақтылық, этика, практикалық орындалуы, JUZ40 құндылықтарына сәйкестігі.`;
     try {
-      let v; if (S.sample.json) v = await S.sample.json(prompt, { cache: false }); else { const r = await ai(prompt); v = JSON.parse((r.text.match(/\{[\s\S]*\}/) || ["{}"])[0]); }
+      const r = await ai(prompt);
+      const raw = (r.text.match(/\{[\s\S]*\}/) || ["{}"])[0];
+      const v = JSON.parse(raw);
       const prev = S.p.cases[id] || {}; S.p.cases[id] = { ...prev, text: t, at: prev.at || new Date().toISOString(), ai: { score: Math.max(0, Math.min(100, Math.round(+v.score || 0))), strengths: (v.strengths || []).slice(0, 4), improve: (v.improve || []).slice(0, 4), tip: v.tip || "" } };
       saveP();
     } catch (e) { aiErr(e); }

@@ -17,7 +17,7 @@ const S = {
   db: null, user: null, uid: null, sample: null, assets: null, downloads: null,
   isAdmin: false, asCurator: false, myName: "", canWrite: true, dbOk: false, ready: false,
   p: LS.get("j40p:anon", null) || newP(),
-  items: [], cfg: { modules: { hidden: [] }, challenge: {}, ai: {}, platform: {} },
+  items: [], adminUsers: [], cfg: { modules: { hidden: [] }, challenge: {}, ai: {}, platform: {} },
   scores: {}, board: [], allP: [], posts: [], names: {},
   view: "home", searchMode: false,
   ui: { admTab: "overview", acadTab: "quiz", gameCat: "Барлығы", libCat: "Барлығы", motCat: 0, parCat: 0, matCat: "Барлығы", matQ: "",
@@ -703,6 +703,20 @@ const modSelect = (id, cur) => `<select class="in" id="${id}">${D.modules.map(m 
 const itemRow = (i, extra = "") => `<tr><td><b>${esc(i.title)}</b>${extra}</td><td>${fmtDate(i.at)}</td><td>${i.published === false ? '<span class="tag bad">Жасырын</span>' : '<span class="tag ok">Жарияланған</span>'}</td><td style="text-align:right;white-space:nowrap"><button class="btn sm" data-a="itemPub" data-id="${i.id}">${i.published === false ? "Жариялау" : "Жасыру"}</button><button class="iconbtn" data-a="itemDel" data-id="${i.id}" title="Жою">${icon("trash", 16)}</button></td></tr>`;
 const itemTable = (type, extraFn) => { const L = S.items.filter(i => i.type === type).sort((a, b) => (b.at || "").localeCompare(a.at || "")); return L.length ? `<div class="card mt"><table class="t"><tr><th>Атауы</th><th>Күні</th><th>Күйі</th><th></th></tr>${L.map(i => itemRow(i, extraFn ? extraFn(i) : "")).join("")}</table></div>` : `<div class="empty small mt">Әзірге жоқ.</div>`; };
 const curators = () => S.allP.map(d => ({ id: d.id, p: { ...newP(), ...d } }));
+const adminAccountsHtml = () => {
+  const users = S.adminUsers || [];
+  const active = users.filter(u => u.is_active !== false);
+  const archived = users.filter(u => u.is_active === false);
+  const row = (u, archivedMode) => `<tr><td><b>${esc(u.display_name || u.username)}</b><div class="tiny muted">${esc(u.username)}</div></td><td>${esc(u.role || "curator")}</td><td>${archivedMode ? '<span class="tag bad">Архивте</span>' : '<span class="tag ok">Белсенді</span>'}</td><td><button class="btn sm" data-a="${archivedMode ? "restoreAccount" : "archiveAccount"}" data-id="${esc(u.id)}">${archivedMode ? "Қайта белсендіру" : "Архивке жіберу"}</button></td></tr>`;
+  return `<div class="card mt"><h3>Аккаунттар (${users.length})</h3><p class="tiny muted">Архивке жіберілген аккаунттың кіруі тоқтайды. Оқу прогресі мен нәтижелері өшірілмейді.</p>
+  <h4>Белсенді аккаунттар (${active.length})</h4>${active.length ? `<table class="t"><tr><th>Аты / логин</th><th>Рөл</th><th>Күйі</th><th></th></tr>${active.map(u => row(u,false)).join("")}</table>` : '<p class="small muted">Белсенді аккаунт жоқ.</p>'}
+  <h4 class="mt">Архив (${archived.length})</h4>${archived.length ? `<table class="t"><tr><th>Аты / логин</th><th>Рөл</th><th>Күйі</th><th></th></tr>${archived.map(u => row(u,true)).join("")}</table>` : '<p class="small muted">Архив бос.</p>'}</div>`;
+};
+async function refreshAdminUsers() {
+  if (!S.isAdmin) return;
+  try { const r = await api("/api/admin/users"); S.adminUsers = r.users || r.data || []; render(true); }
+  catch (e) { console.warn("Admin users load", e); }
+}
 const AD = {};
 AD.overview = () => {
   const cs = curators(), n = cs.length, wk = Date.now() - 7 * 864e5;
@@ -725,7 +739,7 @@ AD.users = () => {
   }
   return `<div class="card"><h3>Жаңа куратор аккаунтын ашу</h3><p class="small muted">Логин 3–32 таңба, құпиясөз кемінде 10 таңба болуы керек.</p><div class="grid g2"><div>${fld("new-u", "Логин", "", "мысалы: curator_01")}</div><div>${fld("new-name", "Көрсетілетін аты", "", "Куратор аты")}</div></div>${fld("new-p", "Уақытша құпиясөз", "", "Кемінде 10 таңба")}<button class="btn pri mt" data-a="createAccount">${icon("plus",16)}Аккаунт ашу</button><p class="tiny muted mt">Құрылған аккаунтқа логин мен құпиясөзді қауіпсіз жолмен өзің бер.</p></div>
   <div class="card mt"><h3>Кураторлардың белсенділігі (${cs.length})</h3>${cs.length ? `<table class="t"><tr><th>Куратор</th><th>Модуль</th><th>Тест</th><th>Челлендж</th><th>Кейс</th><th>Соңғы кіру</th><th></th></tr>${cs.sort((a, b) => (b.p.lastActive || "").localeCompare(a.p.lastActive || "")).map(c => { const qv = Object.values(c.p.quiz); return `<tr><td><b>${esc(S.names[c.id] || "Куратор")}</b><div class="tiny muted">${esc(c.p.profile.group || "")}</div></td><td>${Object.keys(c.p.done).length}</td><td>${qv.length ? Math.round(qv.reduce((a, b) => a + b, 0) / qv.length) + "%" : "—"}</td><td>${Object.keys(c.p.ch).length}</td><td>${Object.keys(c.p.cases).length}</td><td>${fmtDate(c.p.lastActive)}</td><td><button class="btn sm" data-a="userDet" data-id="${c.id}">Толығырақ</button></td></tr>`; }).join("")}</table>` : `<p class="small muted">Әзірге ешкім кірмеген.</p>`}</div>
-  <div class="card mt"><h3>Кураторлар белсенділігі (${cs.length})</h3>${cs.length ? `<table class="t"><tr><th>Куратор</th><th>Модуль</th><th>Тест</th><th>Челлендж</th><th>Кейс</th><th>Соңғы кіру</th><th></th></tr>${cs.sort((a, b) => (b.p.lastActive || "").localeCompare(a.p.lastActive || "")).map(c => { const qv = Object.values(c.p.quiz); return `<tr><td><b>${esc(S.names[c.id] || "Куратор")}</b><div class="tiny muted">${esc(c.p.profile.group || "")}</div></td><td>${Object.keys(c.p.done).length}</td><td>${qv.length ? Math.round(qv.reduce((a, b) => a + b, 0) / qv.length) + "%" : "—"}</td><td>${Object.keys(c.p.ch).length}</td><td>${Object.keys(c.p.cases).length}</td><td>${fmtDate(c.p.lastActive)}</td><td><button class="btn sm" data-a="userDet" data-id="${c.id}">Толығырақ</button></td></tr>`; }).join("")}</table>` : `<p class="small muted">Әзірге ешкім кірмеген.</p>`}</div>`;
+  <div class="card mt"><h3>Кураторлар белсенділігі (${cs.length})</h3>${cs.length ? `<table class="t"><tr><th>Куратор</th><th>Модуль</th><th>Тест</th><th>Челлендж</th><th>Кейс</th><th>Соңғы кіру</th><th></th></tr>${cs.sort((a, b) => (b.p.lastActive || "").localeCompare(a.p.lastActive || "")).map(c => { const qv = Object.values(c.p.quiz); return `<tr><td><b>${esc(S.names[c.id] || "Куратор")}</b><div class="tiny muted">${esc(c.p.profile.group || "")}</div></td><td>${Object.keys(c.p.done).length}</td><td>${qv.length ? Math.round(qv.reduce((a, b) => a + b, 0) / qv.length) + "%" : "—"}</td><td>${Object.keys(c.p.ch).length}</td><td>${Object.keys(c.p.cases).length}</td><td>${fmtDate(c.p.lastActive)}</td><td><button class="btn sm" data-a="userDet" data-id="${c.id}">Толығырақ</button></td></tr>`; }).join("")}</table>` : `<p class="small muted">Әзірге ешкім кірмеген.</p>`}</div>${adminAccountsHtml()}`;
 };
 AD.modules = () => {
   const hidden = (S.cfg.modules && S.cfg.modules.hidden) || [];
@@ -920,7 +934,9 @@ const A = {
   },
   async postDel(b) { const u = b.dataset.u, d = S.posts.find(p => p.id === u); if (!d) return; await dbSet("posts/" + u, { list: (d.list || []).filter(p => p.id !== b.dataset.id) }); },
   /* admin */
-  async createAccount() { const username=val("new-u"), password=val("new-p"), displayName=val("new-name") || username; if(!username || !password){toast("Логин мен құпиясөзді толтыр");return;} try { const r=await api("/api/admin/users",{method:"POST",body:JSON.stringify({username,password,displayName,role:"curator"})}); toast("Аккаунт ашылды: "+r.user.username); clearFields("new-u","new-p","new-name"); } catch(e){toast(e.message || "Аккаунт ашылмады");} },
+  async createAccount() { const username=val("new-u"), password=val("new-p"), displayName=val("new-name") || username; if(!username || !password){toast("Логин мен құпиясөзді толтыр");return;} try { const r=await api("/api/admin/users",{method:"POST",body:JSON.stringify({username,password,displayName,role:"curator"})}); toast("Аккаунт ашылды: "+r.user.username); clearFields("new-u","new-p","new-name"); await refreshAdminUsers(); } catch(e){toast(e.message || "Аккаунт ашылмады");} },
+  async archiveAccount(b) { if (!confirm("Бұл аккаунтты архивке жібересіз бе? Прогресі сақталады.")) return; try { await api("/api/admin/users/"+encodeURIComponent(b.dataset.id), {method:"PATCH", body:JSON.stringify({is_active:false})}); toast("Аккаунт архивке жіберілді. Прогресі сақталды."); await refreshAdminUsers(); } catch(e) { toast(e.message || "Архивке жіберу мүмкін болмады"); } },
+  async restoreAccount(b) { if (!confirm("Аккаунтты қайта белсендіресіз бе?")) return; try { await api("/api/admin/users/"+encodeURIComponent(b.dataset.id), {method:"PATCH", body:JSON.stringify({is_active:true})}); toast("Аккаунт қайта белсендірілді."); await refreshAdminUsers(); } catch(e) { toast(e.message || "Қайта белсендіру мүмкін болмады"); } },
   userDet(b) { S.ui.userDetail = b.dataset.id || null; render(true); window.scrollTo(0, 0); },
   async modToggle(b) { const m = b.dataset.m, h = [...((S.cfg.modules && S.cfg.modules.hidden) || [])]; const i = h.indexOf(m); if (i >= 0) h.splice(i, 1); else h.push(m); await dbSet("config/modules", { hidden: h }); },
   async itemPub(b) { const it = S.items.find(i => i.id === b.dataset.id); if (!it) return; try { await S.db.doc("items/" + it.id).update({ published: it.published === false }); } catch (e) { toast("Қате"); } },
@@ -1044,7 +1060,7 @@ async function init() {
   try {
     const me=await api("/api/me"); authUser=me.user;
   } catch(e) { authToken=""; localStorage.removeItem(AUTH_KEY); authScreen("Сеанс аяқталды. Қайта кіріңіз."); return; }
-  S.uid=authUser.id; S.myName=authUser.display_name || authUser.username; S.isAdmin=authUser.role==="admin"; S.sample=true; S.db=makeDbAdapter(); S.dbOk=true;
+  S.uid=authUser.id; S.myName=authUser.display_name || authUser.username; S.isAdmin=authUser.role==="admin"; S.sample=true; S.db=makeDbAdapter(); S.dbOk=true; if(S.isAdmin) { try { const ur=await api("/api/admin/users"); S.adminUsers=ur.users || ur.data || []; } catch(e) { console.warn("Admin users load",e); } }
   const loc=LS.get("j40p:"+S.uid,null); if(loc) S.p={...newP(),...loc};
   try { const snap=await S.db.doc("progress/"+S.uid).get(); if(snap.exists){const r=snap.data()||{}; S.p={...newP(),...r};} } catch(e) { console.warn("Progress load",e); }
   const err=e=>console.warn("DB sync",e);

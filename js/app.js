@@ -26,7 +26,7 @@ const S = {
 };
 const isAdm = () => S.isAdmin && !S.asCurator;
 const cfgAI = () => S.cfg.ai || {};
-const aiOn = () => cfgAI().enabled !== false || isAdm();
+const aiOn = () => !!S.sample && (cfgAI().enabled !== false || isAdm());
 const mentorOn = () => cfgAI().enabled !== false || isAdm();
 
 /* ---------- ICONS ---------- */
@@ -176,7 +176,7 @@ function shell() {
     <div class="brandbox"><div class="brand"><div class="logo">J40</div><div>${esc(P.name || "JUZ40 CURATOR HUB")}<small>${esc(P.philosophy || "БІЛІМ · ҚҰНДЫЛЫҚ · БАЙЛАНЫС · НӘТИЖЕ")}</small></div></div></div>
     <nav class="nav">${nav}${S.isAdmin ? `<div class="sep">Басқару</div><a href="#admin" class="${v === "admin" ? "on" : ""}">${icon("shield")}<span>Әкімшілік кабинеті</span></a>` : ""}</nav>
     <div class="sidefoot"><div class="row between"><span class="rolechip">${icon(isAdm() ? "shield" : "user", 14)}${isAdm() ? "Әкімші" : "Куратор"}</span>
-    ${S.isAdmin ? `<button class="btn sm ghost" style="color:#c6cde2;border-color:rgba(255,255,255,.15)" data-a="toggleView">${S.asCurator ? "Әкімші көрінісі" : "Куратор көрінісі"}</button>` : ""}</div></div>`;
+    ${S.isAdmin ? `<button class="btn sm ghost" style="color:#c6cde2;border-color:rgba(255,255,255,.15)" data-a="toggleView">${S.asCurator ? "Әкімші көрінісі" : "Куратор көрінісі"}</button>` : ""}<button class="btn sm ghost" style="color:#c6cde2;border-color:rgba(255,255,255,.15)" data-a="logout">Шығу</button></div></div>`;
   const bn = [["home", "home", "Басты"], ["modules", "grid", "Модульдер"], ["m08", "book", "Кітаптар"], [mentorOn() ? "m13" : "m12", mentorOn() ? "bot" : "flame", mentorOn() ? "AI" : "Челлендж"], [S.isAdmin ? "admin" : "m10", S.isAdmin ? "shield" : "user", S.isAdmin ? "Әкімші" : "Профиль"]];
   $("#bnav").innerHTML = bn.map(([r, ic, t]) => `<a href="#${r}" class="${v === r ? "on" : ""}">${icon(ic, 21)}<span>${t}</span></a>`).join("");
 }
@@ -723,8 +723,8 @@ AD.users = () => {
     <div class="card mt"><h3>Тапсырма жауаптары</h3>${Object.keys(p.tasks).length ? Object.entries(p.tasks).map(([tid, a]) => { const it = S.items.find(i => i.id === tid); return `<div class="item mt"><b>${esc(it ? it.title : tid)}</b> <span class="tiny muted">${fmtDate(a.at)}</span><div class="tpl mt" style="margin-top:6px">${esc(a.text)}</div></div>`; }).join("") : `<p class="small muted">Жоқ.</p>`}</div>
     <div class="card mt"><h3>Тест нәтижелері</h3>${Object.entries(p.quiz).map(([k, v]) => `<span class="tag ${v >= 70 ? "ok" : "bad"}" style="margin:2px">${esc(k)}: ${v}%</span>`).join("") || '<p class="small muted">Жоқ.</p>'}</div>`;
   }
-  return `<div class="card"><h3>Кураторларды шақыру және рөлдер</h3><p class="small">Платформаға кіру claude.ai бөлісу жүйесі арқылы басқарылады — бұл рөлді өз бетімен иемденуге мүмкіндік бермейді:</p>
-    <ol class="steps small"><li>Осы беттің жоғарғы жағындағы <b>«Бөлісу» (Share)</b> батырмасын басыңыз.</li><li>Кураторды email арқылы қосып, <b>Contributor</b> (қатысушы) деңгейін беріңіз — ол модульдерді оқып, прогресін сақтай алады.</li><li>Әкімші құқығын тек <b>Editor</b> деңгейі береді — оны тек сенімді адамдарға беріңіз.</li><li>Қолжетімділікті алып тастау үшін сол мәзірден адамды өшіріңіз.</li></ol></div>
+  return `<div class="card"><h3>Жаңа куратор аккаунтын ашу</h3><p class="small muted">Логин 3–32 таңба, құпиясөз кемінде 10 таңба болуы керек.</p><div class="grid g2"><div>${fld("new-u", "Логин", "", "мысалы: curator_01")}</div><div>${fld("new-name", "Көрсетілетін аты", "", "Куратор аты")}</div></div>${fld("new-p", "Уақытша құпиясөз", "", "Кемінде 10 таңба")}<button class="btn pri mt" data-a="createAccount">${icon("plus",16)}Аккаунт ашу</button><p class="tiny muted mt">Құрылған аккаунтқа логин мен құпиясөзді қауіпсіз жолмен өзің бер.</p></div>
+  <div class="card mt"><h3>Кураторлардың белсенділігі (${cs.length})</h3>${cs.length ? `<table class="t"><tr><th>Куратор</th><th>Модуль</th><th>Тест</th><th>Челлендж</th><th>Кейс</th><th>Соңғы кіру</th><th></th></tr>${cs.sort((a, b) => (b.p.lastActive || "").localeCompare(a.p.lastActive || "")).map(c => { const qv = Object.values(c.p.quiz); return `<tr><td><b>${esc(S.names[c.id] || "Куратор")}</b><div class="tiny muted">${esc(c.p.profile.group || "")}</div></td><td>${Object.keys(c.p.done).length}</td><td>${qv.length ? Math.round(qv.reduce((a, b) => a + b, 0) / qv.length) + "%" : "—"}</td><td>${Object.keys(c.p.ch).length}</td><td>${Object.keys(c.p.cases).length}</td><td>${fmtDate(c.p.lastActive)}</td><td><button class="btn sm" data-a="userDet" data-id="${c.id}">Толығырақ</button></td></tr>`; }).join("")}</table>` : `<p class="small muted">Әзірге ешкім кірмеген.</p>`}</div>
   <div class="card mt"><h3>Кураторлар белсенділігі (${cs.length})</h3>${cs.length ? `<table class="t"><tr><th>Куратор</th><th>Модуль</th><th>Тест</th><th>Челлендж</th><th>Кейс</th><th>Соңғы кіру</th><th></th></tr>${cs.sort((a, b) => (b.p.lastActive || "").localeCompare(a.p.lastActive || "")).map(c => { const qv = Object.values(c.p.quiz); return `<tr><td><b>${esc(S.names[c.id] || "Куратор")}</b><div class="tiny muted">${esc(c.p.profile.group || "")}</div></td><td>${Object.keys(c.p.done).length}</td><td>${qv.length ? Math.round(qv.reduce((a, b) => a + b, 0) / qv.length) + "%" : "—"}</td><td>${Object.keys(c.p.ch).length}</td><td>${Object.keys(c.p.cases).length}</td><td>${fmtDate(c.p.lastActive)}</td><td><button class="btn sm" data-a="userDet" data-id="${c.id}">Толығырақ</button></td></tr>`; }).join("")}</table>` : `<p class="small muted">Әзірге ешкім кірмеген.</p>`}</div>`;
 };
 AD.modules = () => {
@@ -763,10 +763,10 @@ AD.certs = () => {
   <h3 class="mt2">Берілген сертификаттар</h3>${(() => { const L = S.items.filter(i => i.type === "cert"); return L.length ? `<div class="card"><table class="t"><tr><th>Куратор</th><th>Сертификат</th><th>Күні</th><th></th></tr>${L.map(i => `<tr><td>${esc(S.names[i.recipientId] || "Куратор")}</td><td>${esc(i.title)}</td><td>${fmtDate(i.date || i.at)}</td><td style="text-align:right"><button class="iconbtn" data-a="itemDel" data-id="${i.id}">${icon("trash", 16)}</button></td></tr>`).join("")}</table></div>` : `<div class="empty small">Жоқ.</div>`; })()}`;
 };
 AD.ann = () => `<div class="card"><h3>Хабарландыру жариялау</h3>${fld("an-title", "Тақырып")}${fld("an-body", "Мәтін", "", "", "textarea")}<button class="btn pri mt" data-a="addAnn">${icon("bell", 16)}Жариялау</button></div><h3 class="mt2">Хабарландырулар</h3>${itemTable("announce")}`;
-AD.ai = () => { const c = cfgAI(); return `<div class="card"><h3>AI интеграциясы</h3><p class="small muted">AI Ментор, хабарлама генераторы, кейс бағалау және рөлдік ойын Gemini арқылы қауіпсіз орындалады — API кілті Cloudflare Worker ішінде сақталады.</p>
+AD.ai = () => { const c = cfgAI(); return `<div class="card"><h3>AI интеграциясы</h3><p class="small muted">AI Ментор, хабарлама генераторы, кейс бағалау және рөлдік ойын Claude арқылы қауіпсіз орындалады — API кілттері бетке енгізілмейді.</p>
   <label class="lb"><input type="checkbox" id="ai-on" ${c.enabled === false ? "" : "checked"}> Кураторлар үшін AI құралдарын қосу</label>
   ${fld("ai-extra", "AI-ге қосымша нұсқаулар (стиль, ережелер, орталық ерекшеліктері)", c.extra || "", "Мысалы: Хабарламаларда эмодзиді аз қолдан. Жұмыс уақыты 9:00–21:00 екенін ескер.", "textarea")}
-  <button class="btn pri mt" data-a="saveAI">Сақтау</button>${""}</div>`; };
+  <button class="btn pri mt" data-a="saveAI">Сақтау</button>${S.sample ? "" : `<p class="small muted mt">Бұл көріністе AI қолжетімсіз.</p>`}</div>`; };
 AD.settings = () => { const P = S.cfg.platform || {}; return `<div class="card"><h3>Платформа баптаулары</h3>${fld("pl-name", "Платформа атауы", P.name || "JUZ40 CURATOR HUB")}${fld("pl-slogan", "Ұран", P.slogan || "Кураторлық – жай міндет емес, адамға әсер ету өнері")}${fld("pl-phil", "Философия", P.philosophy || "Білім. Құндылық. Байланыс. Нәтиже")}<button class="btn pri mt" data-a="savePlatform">Сақтау</button></div>`; };
 
 async function addItem(type, data, pub = true) {
@@ -787,20 +787,10 @@ function parseQuiz(t) {
 
 /* ---------- AI ---------- */
 async function ai(input, onText, opts = {}) {
-  const messages = Array.isArray(input)
-    ? input.map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "") }))
-    : [{ role: "user", content: String(input || "") }];
-  const response = await fetch("https://juz40-ai-mentor.mmaksimgali.workers.dev/", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages })
-  });
-  let data;
-  try { data = await response.json(); } catch (_) { throw new Error("Gemini серверінен дұрыс жауап келмеді"); }
-  if (!response.ok) throw new Error(data.error || `Gemini API қатесі (${response.status})`);
-  if (!data.text) throw new Error("Gemini бос жауап қайтарды");
-  if (onText) onText(data.text);
-  return { text: data.text };
+  const messages = Array.isArray(input) ? input : [{ role:"user", content:String(input) }];
+  const r = await fetch(API_BASE + "/", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({messages}) });
+  const d = await r.json(); if (!r.ok) throw new Error(d.error || "AI қатесі");
+  if (onText) onText(d.text); return { text:d.text };
 }
 function aiErr(e) {
   if (e && e.code === "rate_limited") toast("Сұраныс тым көп, сәл күтіңіз");
@@ -811,6 +801,7 @@ function scrollLog(id) { const l = document.getElementById(id); if (l) l.scrollT
 
 /* ---------- ACTIONS ---------- */
 const A = {
+  async logout() { try { await api("/api/logout",{method:"POST"}); } catch(e) {} authToken=""; localStorage.removeItem(AUTH_KEY); location.reload(); },
   toggleView() { S.asCurator = !S.asCurator; buildIndex(); render(true); },
   fav(b) { const k = b.dataset.k; const f = S.p.favs; const i = f.indexOf(k); if (i >= 0) f.splice(i, 1); else f.push(k); saveP(); render(true); toast(i >= 0 ? "Таңдаулыдан алынды" : "Таңдаулыға қосылды ★"); },
   copy(b) { copyText(b.dataset.t); },
@@ -846,9 +837,7 @@ const A = {
     S.ui.busy.case = true; render(true);
     const prompt = `${SYS()}\n\nСен Case Battle төрешісісің. Куратордың кейс шешімін бағала.\nКейс: ${c.t}\nЖағдай: ${c.s}\nТапсырма: ${c.task}\nКуратордың шешімі: """${t}"""\n\nТек JSON қайтар: {"score": 0-100 бүтін сан, "strengths": [2-3 қысқа пункт қазақша], "improve": [2-3 қысқа пункт қазақша], "tip": "бір сөйлемдік кеңес қазақша"}. Бағалау критерийлері: эмпатия, нақтылық, этика, практикалық орындалуы, JUZ40 құндылықтарына сәйкестігі.`;
     try {
-      const r = await ai(prompt);
-      const raw = (r.text.match(/\{[\s\S]*\}/) || ["{}"])[0];
-      const v = JSON.parse(raw);
+      let v; if (S.sample.json) v = await S.sample.json(prompt, { cache: false }); else { const r = await ai(prompt); v = JSON.parse((r.text.match(/\{[\s\S]*\}/) || ["{}"])[0]); }
       const prev = S.p.cases[id] || {}; S.p.cases[id] = { ...prev, text: t, at: prev.at || new Date().toISOString(), ai: { score: Math.max(0, Math.min(100, Math.round(+v.score || 0))), strengths: (v.strengths || []).slice(0, 4), improve: (v.improve || []).slice(0, 4), tip: v.tip || "" } };
       saveP();
     } catch (e) { aiErr(e); }
@@ -931,6 +920,7 @@ const A = {
   },
   async postDel(b) { const u = b.dataset.u, d = S.posts.find(p => p.id === u); if (!d) return; await dbSet("posts/" + u, { list: (d.list || []).filter(p => p.id !== b.dataset.id) }); },
   /* admin */
+  async createAccount() { const username=val("new-u"), password=val("new-p"), displayName=val("new-name") || username; if(!username || !password){toast("Логин мен құпиясөзді толтыр");return;} try { const r=await api("/api/admin/users",{method:"POST",body:JSON.stringify({username,password,displayName,role:"curator"})}); toast("Аккаунт ашылды: "+r.user.username); clearFields("new-u","new-p","new-name"); } catch(e){toast(e.message || "Аккаунт ашылмады");} },
   userDet(b) { S.ui.userDetail = b.dataset.id || null; render(true); window.scrollTo(0, 0); },
   async modToggle(b) { const m = b.dataset.m, h = [...((S.cfg.modules && S.cfg.modules.hidden) || [])]; const i = h.indexOf(m); if (i >= 0) h.splice(i, 1); else h.push(m); await dbSet("config/modules", { hidden: h }); },
   async itemPub(b) { const it = S.items.find(i => i.id === b.dataset.id); if (!it) return; try { await S.db.doc("items/" + it.id).update({ published: it.published === false }); } catch (e) { toast("Қате"); } },
@@ -1013,38 +1003,58 @@ function wantNames(ids) {
   }, 100);
 }
 
+/* ---------- J40 WORKER AUTH + DATABASE ---------- */
+const API_BASE = "https://juz40-ai-mentor.mmaksimgali.workers.dev";
+const AUTH_KEY = "j40_auth_token";
+let authToken = localStorage.getItem(AUTH_KEY) || "";
+let authUser = null;
+async function api(path, options = {}) {
+  const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+  if (authToken) headers.Authorization = "Bearer " + authToken;
+  const res = await fetch(API_BASE + path, { ...options, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+function authScreen(message = "") {
+  document.body.innerHTML = `<main style="min-height:100vh;display:grid;place-items:center;padding:22px;background:#0b1530;font-family:system-ui;color:#17213a"><form id="j40Login" style="width:min(420px,100%);background:#fff;border-radius:22px;padding:28px;box-shadow:0 20px 70px #0005"><div style="font-size:13px;letter-spacing:2px;color:#b28b3c;font-weight:800">JUZ40 CURATOR HUB</div><h1 style="margin:10px 0 6px">Жүйеге кіру</h1><p style="color:#64708a;margin:0 0 22px">Логин мен құпиясөзді енгізіңіз</p><label style="display:block;font-size:13px;margin:12px 0 6px">Логин</label><input id="j40User" autocomplete="username" required style="box-sizing:border-box;width:100%;padding:14px;border:1px solid #d7dce6;border-radius:10px;font-size:16px"><label style="display:block;font-size:13px;margin:14px 0 6px">Құпиясөз</label><input id="j40Pass" type="password" autocomplete="current-password" required style="box-sizing:border-box;width:100%;padding:14px;border:1px solid #d7dce6;border-radius:10px;font-size:16px"><p id="j40Err" style="color:#c33;font-size:13px;min-height:18px">${esc(message)}</p><button id="j40Submit" style="width:100%;padding:14px;border:0;border-radius:10px;background:#17284f;color:white;font-weight:700;font-size:16px">Кіру</button></form></main>`;
+  document.getElementById("j40Login").addEventListener("submit", async e => {
+    e.preventDefault(); const btn = document.getElementById("j40Submit"), err = document.getElementById("j40Err");
+    btn.disabled = true; btn.textContent = "Тексерілуде..."; err.textContent = "";
+    try { const d = await api("/api/login", { method:"POST", body:JSON.stringify({ username:document.getElementById("j40User").value, password:document.getElementById("j40Pass").value }) }); authToken=d.token; localStorage.setItem(AUTH_KEY, authToken); authUser=d.user; location.reload(); }
+    catch (x) { err.textContent=x.message || "Кіру мүмкін болмады"; btn.disabled=false; btn.textContent="Кіру"; }
+  });
+}
+function makeDbAdapter() {
+  const request = async (method, path, data) => api("/api/data/" + path.split("/").map(encodeURIComponent).join("/"), { method, ...(data === undefined ? {} : { body:JSON.stringify(data) }) });
+  return {
+    doc(path) { const [collection, id] = path.split("/"); return {
+      async get() { const r=await request("GET", collection+"/"+id); return { exists:r.exists !== false, data:()=>r.data }; },
+      async set(data) { await request("PUT", collection+"/"+id, data); },
+      async update(data) { const old=await request("GET", collection+"/"+id); await request("PUT", collection+"/"+id, { ...(old.data||{}), ...data }); },
+      async delete() { await request("DELETE", collection+"/"+id); }
+    }; },
+    collection(collection) { return { onSnapshot(callback, onError) { let stopped=false; const load=async()=>{try{const r=await request("GET",collection); if(stopped)return; callback({docs:(r.docs||[]).map(x=>({id:x.id,data:()=>x.data}))});}catch(e){if(onError)onError(e);}}; load(); const timer=setInterval(load,15000); return ()=>{stopped=true;clearInterval(timer);}; } }; }
+  };
+}
 /* ---------- INIT ---------- */
 async function init() {
-  buildIndex(); route();
-  window.addEventListener("hashchange", route);
-  const cl = window.claude;
-  if (!cl || !cl.use) { S.ready = true; render(true); return; }
-  const use = n => cl.use(n).then(x => x, () => null);
-  const [user, db, sample, assets, downloads] = await Promise.all(["user", "db", "sample", "assets", "downloads"].map(use));
-  S.user = user; S.sample = sample; S.assets = assets; S.downloads = downloads;
-  if (user) {
-    try { S.isAdmin = !!(await user.isOwner()) || !!(await user.canEdit()); } catch (e) {}
-    try { S.uid = await user.id(); } catch (e) {}
-    try { const me = await user.me(); S.myName = (me && me.name) || ""; } catch (e) {}
-    try { const cw = await user.can("data.write"); if (cw === false) S.canWrite = false; } catch (e) {}
-  }
-  if (S.uid) { const loc = LS.get("j40p:" + S.uid, null); if (loc) S.p = { ...newP(), ...loc }; }
-  if (db) {
-    S.db = db;
-    if (S.uid) {
-      try { const snap = await db.doc("progress/" + S.uid).get(); if (snap.exists) { const r = snap.data(); const local = S.p; S.p = { ...newP(), ...JSON.parse(JSON.stringify(r)) }; if (local.lastActive && (!r.lastActive || local.lastActive > r.lastActive)) { S.p = { ...newP(), ...local }; saveP(); } } else if (S.p.lastActive) saveP(); } catch (e) {}
-    }
-    const err = () => {};
-    db.collection("items").onSnapshot(s => { S.items = s.docs.map(d => ({ id: d.id, ...d.data() })); buildIndex(); render(); }, err);
-    db.collection("config").onSnapshot(s => { s.docs.forEach(d => S.cfg[d.id] = d.data()); render(); }, err);
-    db.collection("scores").onSnapshot(s => { S.scores = {}; s.docs.forEach(d => S.scores[d.id] = (d.data().cases || {})); render(); }, err);
-    db.collection("board").onSnapshot(s => { S.board = s.docs.map(d => ({ id: d.id, ...d.data() })); wantNames(S.board.map(r => r.id)); render(); }, err);
-    db.collection("posts").onSnapshot(s => { S.posts = s.docs.map(d => ({ id: d.id, ...d.data() })); wantNames(S.posts.map(r => r.id)); render(); }, err);
-    if (S.isAdmin) db.collection("progress").onSnapshot(s => { S.allP = s.docs.map(d => ({ id: d.id, ...d.data() })); wantNames(S.allP.map(r => r.id)); render(); }, err);
-  }
-  if (S.uid) S.names[S.uid] = S.myName;
-  S.ready = true; buildIndex(); render(true);
-  if (S.db && S.uid && S.canWrite) flush();
+  buildIndex(); window.addEventListener("hashchange", route);
+  if (!authToken) { authScreen(); return; }
+  try {
+    const me=await api("/api/me"); authUser=me.user;
+  } catch(e) { authToken=""; localStorage.removeItem(AUTH_KEY); authScreen("Сеанс аяқталды. Қайта кіріңіз."); return; }
+  S.uid=authUser.id; S.myName=authUser.display_name || authUser.username; S.isAdmin=authUser.role==="admin"; S.sample=true; S.db=makeDbAdapter(); S.dbOk=true;
+  const loc=LS.get("j40p:"+S.uid,null); if(loc) S.p={...newP(),...loc};
+  try { const snap=await S.db.doc("progress/"+S.uid).get(); if(snap.exists){const r=snap.data()||{}; S.p={...newP(),...r};} } catch(e) { console.warn("Progress load",e); }
+  const err=e=>console.warn("DB sync",e);
+  S.db.collection("items").onSnapshot(s=>{S.items=s.docs.map(d=>({id:d.id,...d.data()}));buildIndex();render(true);},err);
+  S.db.collection("config").onSnapshot(s=>{s.docs.forEach(d=>S.cfg[d.id]=d.data());render(true);},err);
+  S.db.collection("scores").onSnapshot(s=>{S.scores={};s.docs.forEach(d=>S.scores[d.id]=(d.data().cases||{}));render(true);},err);
+  S.db.collection("board").onSnapshot(s=>{S.board=s.docs.map(d=>({id:d.id,...d.data()}));render(true);},err);
+  S.db.collection("posts").onSnapshot(s=>{S.posts=s.docs.map(d=>({id:d.id,...d.data()}));render(true);},err);
+  if(S.isAdmin) S.db.collection("progress").onSnapshot(s=>{S.allP=s.docs.map(d=>({id:d.id,...d.data()}));render(true);},err);
+  S.names[S.uid]=S.myName; S.ready=true; route(); buildIndex(); render(true); flush();
 }
 init();
 })();
